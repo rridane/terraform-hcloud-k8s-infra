@@ -1,0 +1,21 @@
+# Un stack autonome par cluster. Pas de catalog, pas d'import : la valeur qu'on
+# lit dans un stack est la valeur appliquée.
+
+base_path: "."
+
+components:
+  terraform:
+    base_path: "components/terraform"
+    apply_auto_approve: false
+    deploy_run_init: true
+    init_run_reconfigure: true
+    auto_generate_backend_file: false
+
+stacks:
+  base_path: "stacks"
+  included_paths:
+    - "deploy/**/*.yaml"
+
+logs:
+  file: "/dev/stderr"
+  level: Info

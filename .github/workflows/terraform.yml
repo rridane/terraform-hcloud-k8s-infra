@@ -1,0 +1,117 @@
+name: terraform
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fmt:
+    name: fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - run: terraform fmt -recursive -check -diff
+
+  validate:
+    name: validate (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - modules/cluster_infra
+          - modules/sub_modules/network
+          - modules/sub_modules/node-pool
+          - modules/sub_modules/load-balancer
+          - modules/sub_modules/firewall
+          - components/terraform/cluster_infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - run: terraform init -backend=false -input=false
+        working-directory: ${{ matrix.dir }}
+      - run: terraform validate
+        working-directory: ${{ matrix.dir }}
+
+  test:
+    name: test (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Seuls les modules porteurs de tests. `command = plan` partout :
+        # aucun appel à l'API Hetzner, donc aucun secret nécessaire.
+        dir:
+          - modules/cluster_infra
+          - modules/sub_modules/node-pool
+          - components/terraform/cluster_infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - run: terraform init -backend=false -input=false
+        working-directory: ${{ matrix.dir }}
+      - run: terraform test
+        working-directory: ${{ matrix.dir }}
+
+  docs:
+    name: terraform-docs à jour
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-docs/gh-actions@v1
+        with:
+          working-dir: modules/cluster_infra,modules/sub_modules/network,modules/sub_modules/node-pool,modules/sub_modules/load-balancer,modules/sub_modules/firewall,components/terraform/cluster_infra
+          config-file: .terraform-docs.yml
+          output-file: README.md
+          output-method: replace
+          fail-on-diff: true
+
+  lint:
+    name: tflint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+      - run: tflint --init
+      - run: tflint --recursive --minimum-failure-severity=error
+
+  stacks:
+    name: stacks yaml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Les stacks doivent parser, et rester autonomes
+        run: |
+          python3 - <<'EOF'
+          import glob, sys, yaml
+
+          # Atmos ajoute ses propres tags YAML (!env, !exec, !terraform.output…).
+          # PyYAML les refuse par défaut : on les accepte sans les résoudre, le
+          # but ici est de vérifier la STRUCTURE, pas les valeurs.
+          class Loader(yaml.SafeLoader):
+              pass
+          Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+
+          fail = False
+          for f in sorted(glob.glob("stacks/**/*.yaml", recursive=True)):
+              d = yaml.load(open(f), Loader)
+              if "import" in d:
+                  print(f"{f}: `import` interdit — un stack doit se lire seul.")
+                  fail = True
+              if "name" not in d:
+                  print(f"{f}: `name` manquant — c'est lui qui nomme le stack.")
+                  fail = True
+              print(f"ok  {f}")
+          sys.exit(1 if fail else 0)
+          EOF

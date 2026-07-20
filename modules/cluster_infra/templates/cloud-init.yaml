@@ -1,0 +1,11 @@
+#cloud-config
+# Strict minimum : rendre le nœud pilotable à distance.
+# RKE2 et sa configuration relèvent de la couche de configuration.
+package_update: true
+
+packages:
+  - python3
+  - qemu-guest-agent
+
+runcmd:
+  - systemctl enable --now qemu-guest-agent

@@ -1,0 +1,36 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Le lock est versionné pour le composant Atmos (déploiement reproductible),
+# pas pour les modules réutilisables.
+/modules/cluster_infra/.terraform.lock.hcl
+/modules/sub_modules/*/.terraform.lock.hcl
+
+# Les tests `terraform test` tournent en `command = plan` : rien à ignorer.
+
+# Secrets et variables locales — JAMAIS versionnés
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+.env.local*
+!.env.local*.example
+
+# Artefacts générés par Atmos dans le dossier du composant
+*.planfile
+terraform.tfstate.d/
+backend.tf.json
+
+kubeconfig-*.yaml
+
+.idea/
+.vscode/
+.DS_Store

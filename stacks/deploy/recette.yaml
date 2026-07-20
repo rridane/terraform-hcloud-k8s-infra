@@ -1,0 +1,101 @@
+# atmos terraform plan|apply cluster_infra -s recette
+
+name: recette
+
+components:
+  terraform:
+    cluster_infra:
+      vars:
+        location: fsn1
+        image: ubuntu-24.04
+
+        resource_prefix: recette
+
+        network:
+          cidr: 10.30.0.0/16
+          subnet_cidr: 10.30.1.0/24
+          zone: eu-central
+          labels:
+            cluster: recette
+
+        ssh_keys:
+          - ma-cle-hetzner
+
+        node_pools:
+          masters:
+            role: server
+            count: 3
+            server_type: cx23
+            placement_group: true
+            labels:
+              cluster: recette
+              role: master
+
+          workers:
+            role: agent
+            count: 4
+            server_type: cx33
+            labels:
+              cluster: recette
+              role: worker
+
+        load_balancers:
+          # Privé : ses seuls clients sont les nœuds. Un firewall Hetzner ne
+          # s'applique pas aux LB, c'est donc le seul moyen de ne pas exposer.
+          # Accès humain : ssh -L 6443:<private_ip>:6443 root@<master>
+          api:
+            type: lb11
+            target_selector: "cluster=recette,role=master"
+            use_private_ip: true
+            enable_public_interface: false
+            labels:
+              cluster: recette
+            services:
+              kube-api:
+                protocol: tcp
+                listen_port: 6443
+                destination_port: 6443
+                health_check: { protocol: tcp, port: 6443, interval: 10, timeout: 5, retries: 3 }
+              rke2-supervisor:
+                protocol: tcp
+                listen_port: 9345
+                destination_port: 9345
+                health_check: { protocol: tcp, port: 9345, interval: 10, timeout: 5, retries: 3 }
+
+          # Public : la porte d'entrée des applications. NodePorts de l'Ingress
+          # Controller, à aligner avec la couche de configuration.
+          ingress:
+            type: lb11
+            target_selector: "cluster=recette,role=worker"
+            use_private_ip: true
+            enable_public_interface: true
+            labels:
+              cluster: recette
+            services:
+              http:
+                protocol: tcp
+                listen_port: 80
+                destination_port: 30080
+                health_check: { protocol: tcp, port: 30080, interval: 10, timeout: 5, retries: 3 }
+              https:
+                protocol: tcp
+                listen_port: 443
+                destination_port: 30443
+                health_check: { protocol: tcp, port: 30443, interval: 10, timeout: 5, retries: 3 }
+
+        # Inventaire exhaustif de ce qui est ouvert. Rien pour 80/443 : ce
+        # trafic arrive par le LB, donc par le réseau privé.
+        firewalls:
+          nodes:
+            target_selector: "cluster=recette"
+            labels:
+              cluster: recette
+            rules:
+              # ADMIN_CIDR : export ADMIN_CIDR="$(curl -s https://api.ipify.org)/32"
+              - { description: SSH, direction: in, protocol: tcp, port: "22", source_ips: [!env ADMIN_CIDR] }
+              - { description: kube API, direction: in, protocol: tcp, port: "6443", source_ips: [!env ADMIN_CIDR] }
+              - { description: RKE2 supervisor, direction: in, protocol: tcp, port: "9345", source_ips: [!env ADMIN_CIDR] }
+
+              - { description: "Intra-cluster TCP (etcd, kubelet, CNI, NodePorts)", direction: in, protocol: tcp, port: "1-65535", source_ips: ["10.30.0.0/16"] }
+              - { description: "Intra-cluster UDP (VXLAN, DNS)", direction: in, protocol: udp, port: "1-65535", source_ips: ["10.30.0.0/16"] }
+              - { description: Intra-cluster ICMP, direction: in, protocol: icmp, source_ips: ["10.30.0.0/16"] }

@@ -1,0 +1,42 @@
+# Génération des README de modules.
+#   terraform-docs -c .terraform-docs.yml <dossier du module>
+#
+# Volontairement minimal : les descriptions des variables font déjà le travail,
+# terraform-docs ne fait que les mettre en tableau. Aucune prose à maintenir ici.
+
+formatter: markdown table
+
+# L'en-tête vient du bloc de commentaires en tête de main.tf : il est déjà écrit
+# pour un humain, terraform-docs ne fait que le reprendre.
+header-from: main.tf
+
+content: |-
+  {{ .Header }}
+
+  {{ .Requirements }}
+
+  {{ .Inputs }}
+
+  {{ .Outputs }}
+
+  {{ .Resources }}
+
+output:
+  file: README.md
+  mode: replace
+
+sort:
+  enabled: true
+  by: required
+
+settings:
+  anchor: false
+  default: true
+  description: true
+  escape: true
+  header: true
+  html: false
+  lockfile: false
+  required: true
+  sensitive: true
+  type: true
