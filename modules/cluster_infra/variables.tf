@@ -130,11 +130,7 @@ variable "network" {
   }
 
   validation {
-    condition = try(
-      tonumber(split("/", var.network.subnet_cidr)[1])
-      >= tonumber(split("/", var.network.cidr)[1]),
-      true # CIDR malformé : signalé par la validation ci-dessus.
-    )
+    condition     = try(cidrcontains(var.network.cidr, var.network.subnet_cidr), true)
     error_message = "network.subnet_cidr doit être inclus dans network.cidr."
   }
 }
