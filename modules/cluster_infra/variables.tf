@@ -135,7 +135,7 @@ variable "network" {
       >= tonumber(split("/", var.network.cidr)[1]),
       true # CIDR malformé : signalé par la validation ci-dessus.
     )
-    error_message = "network.subnet_cidr doit être inclus dans network.cidr."
+    error_message = "network.subnet_cidr doit avoir un préfixe plus long que network.cidr (ex. /24 dans /16) ; l'inclusion réelle est vérifiée par l'API Hetzner."
   }
 }
 
